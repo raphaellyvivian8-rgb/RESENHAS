@@ -1,0 +1,46 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function ok() { return request.auth != null && request.auth.token.email_verified; }
+    function eu(id) { return ok() && request.auth.uid == id; }
+
+    match /reviews/{id} {
+      allow read: if true;
+      allow create: if eu(request.resource.data.uid);
+      allow update: if ok() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes','views']);
+      allow delete: if eu(resource.data.uid);
+    }
+    match /comments/{id} {
+      allow read: if true;
+      allow create: if eu(request.resource.data.uid);
+      allow delete: if eu(resource.data.uid);
+    }
+    match /users/{id} {
+      allow read: if true;
+      allow write: if eu(id);
+    }
+    match /follows/{id} {
+      allow read: if true;
+      allow create, update: if eu(request.resource.data.de);
+      allow delete: if eu(resource.data.de);
+    }
+    match /blocks/{id} {
+      allow read, delete: if eu(resource.data.de);
+      allow create, update: if eu(request.resource.data.de);
+    }
+    match /reports/{id} {
+      allow create, update: if eu(request.resource.data.de);
+    }
+    match /chats/{chat} {
+      allow read: if ok() && request.auth.uid in resource.data.m;
+      allow create, update: if ok() && request.auth.uid in request.resource.data.m;
+      match /msgs/{msg} {
+        function p() { return chat.split('_'); }
+        function outro() { return p()[0] == request.auth.uid ? p()[1] : p()[0]; }
+        allow read: if ok() && request.auth.uid in p();
+        allow create: if eu(request.resource.data.de) && request.auth.uid in p()
+          && !exists(/databases/$(database)/documents/blocks/$(outro() + '_' + request.auth.uid));
+      }
+    }
+  }
+}
